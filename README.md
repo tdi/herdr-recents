@@ -27,8 +27,16 @@ herdr plugin link /path/to/herdr-recents
 
 Bind the `Recent workspaces & worktrees` action to a key (herdr config), or run
 it from the plugin action menu. A picker lists everything you have touched,
-newest first: `repo  branch  when  [~wt] [(open)] [(gone)]`. Type to filter
-(e.g. a repo name narrows to just its worktrees). Select to reopen.
+newest first: `[●] branch  title  repo  workspace  when  [~wt] [(open)] [(gone)]`.
+Type to filter (e.g. a repo name narrows to just its worktrees). Select to reopen.
+
+`branch` is the one checked out when the workspace was last recorded. `title` is
+the terminal title of the workspace's agent, blank when it has none.
+
+Open workspaces show herdr's agent status dot at the start of the row: red blocked,
+yellow working, teal done, hollow green idle, and a small grey dot when the status
+is unknown. Closed workspaces have no dot. Dots are a snapshot from when the picker
+opened, in herdr's default theme colours. Rows whose folder is gone are greyed out.
 
 History is captured automatically in the background whenever you create or focus
 a workspace or open a worktree; nothing to run.

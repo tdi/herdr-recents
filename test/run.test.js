@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { agentTitle } from '../lib/herdr.js';
 import { run } from '../lib/run.js';
 
 function seed(entries) {
@@ -116,5 +117,57 @@ test('run reports cancellation when nothing is selected', async () => {
   });
   assert.equal(rc, 0);
   assert.match(logs.join('\n'), /cancelled/);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test('agentTitle drops omp state marks and icons but keeps the text', () => {
+  const title = (t) => agentTitle({ workspace_id: 'w' }, [{ workspace_id: 'w', terminal_title_stripped: t }]);
+  for (const mark of [' >', ' !', ' :', ':', ' ⣄', ' |', ' -', ' /', ' \\']) {
+    assert.equal(title(`π${mark} 🗂️ CONFIG: find it`), 'CONFIG: find it', mark);
+  }
+  assert.equal(title('#12 - fix > it'), '#12 - fix > it');
+  assert.equal(title('π >'), '');
+});
+
+test('run shows the title of the agent behind the workspace status', async () => {
+  const dir = seed([{ ts: 6, checkout_path: '/a', repo_name: 'a', branch: 'm' }]);
+  const workspaces = [{ workspace_id: 'w1', agent_status: 'blocked', worktree: { checkout_path: '/a' } }];
+  const agents = [
+    { workspace_id: 'w1', agent_status: 'idle', state_change_seq: 9, terminal_title_stripped: 'idle one' },
+    { workspace_id: 'w1', agent_status: 'blocked', state_change_seq: 2, terminal_title_stripped: 'older' },
+    { workspace_id: 'w1', agent_status: 'blocked', state_change_seq: 3, terminal_title_stripped: 'π ⣠ 🗂️ #12 fix it' },
+    { workspace_id: 'w2', agent_status: 'blocked', state_change_seq: 10, terminal_title_stripped: 'elsewhere' },
+  ];
+  let shown;
+  await run({
+    env: { HERDR_PLUGIN_CONFIG_DIR: dir },
+    exec: (cmd, args) => ({ status: 0, stdout: JSON.stringify({ result: args[0] === 'agent' ? { agents } : { workspaces } }), stderr: '' }),
+    select: (lines) => { shown = lines; return Promise.resolve(null); },
+    pathExists: () => true,
+    now: () => 10,
+    log: () => {},
+  });
+  assert.match(shown[0], / m +#12 fix it +a /);
+  assert.doesNotMatch(shown[0], /older|idle one|elsewhere|π/);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test('run passes the live agent status of an open workspace to the picker', async () => {
+  const dir = seed([
+    { ts: 6, checkout_path: '/a', repo_name: 'a', branch: 'm' },
+    { ts: 5, checkout_path: '/closed', repo_name: 'c', branch: 'm' },
+  ]);
+  const stdout = JSON.stringify({ result: { workspaces: [{ workspace_id: 'w1', agent_status: 'blocked', worktree: { checkout_path: '/a' } }] } });
+  let shown;
+  await run({
+    env: { HERDR_PLUGIN_CONFIG_DIR: dir },
+    exec: () => ({ status: 0, stdout, stderr: '' }),
+    select: (lines) => { shown = lines; return Promise.resolve(null); },
+    pathExists: () => true,
+    now: () => 10,
+    log: () => {},
+  });
+  assert.match(shown[0], /●/);
+  assert.doesNotMatch(shown[1], /●/);
   rmSync(dir, { recursive: true, force: true });
 });
